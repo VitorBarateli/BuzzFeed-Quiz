@@ -1,68 +1,70 @@
-import { Component } from '@angular/core';
-import { NgIf, NgForOf } from '@angular/common';
-import quizz_questions from '../../../../public/assets/data/quizz_questions.json'
+import { Component, computed, signal } from '@angular/core';
+import quizz_questions from '../../../../public/assets/data/quizz_questions.json';
+
+interface Option {
+  id: number;
+  name: string;
+  alias: string;
+}
+
+interface Question {
+  id: number;
+  question: string;
+  options: Option[];
+}
+
+interface Quiz {
+  title: string;
+  questions: Question[];
+  results: Record<string, string>;
+}
 
 @Component({
   selector: 'app-quizz',
-  imports: [NgIf, NgForOf],
+  standalone: true,
   templateUrl: './quizz.html',
   styleUrl: './quizz.css',
 })
 export class Quizz {
 
-  title:string = ""
+  readonly quiz = quizz_questions as Quiz;
 
-  question:any
-  questionSelected:any
+  // estado
+  questionIndex = signal(0);
+  answers = signal<string[]>([]);
+  finished = signal(false);
+  answerSelected = signal('');
 
-  answers:string[] = []
-  answerSelected:string = ""
+  // pergunta atual (derivada automaticamente)
+  questionSelected = computed(() => {
+    return this.quiz.questions[this.questionIndex()];
+  });
 
-  questionIndex:number = 0
-  questionMaxIndex:number = 0
+  title = this.quiz.title;
 
-  finished:boolean = false
+  playerChoose(optionAlias: string) {
+    this.answers.update(list => [...list, optionAlias]);
 
-  ngOnInit():void {
-    if(quizz_questions){
-      this.finished = false
-      this.title = quizz_questions.title
+    const nextIndex = this.questionIndex() + 1;
 
-      this.question = quizz_questions.questions
-      this.questionSelected = this.question[this.questionIndex]
-
-      this.questionIndex = 0
-      this.questionMaxIndex = this.question.length
+    if (nextIndex < this.quiz.questions.length) {
+      this.questionIndex.set(nextIndex);
+      return;
     }
+
+    const result = this.checkResult(this.answers());
+    this.answerSelected.set(this.quiz.results[result]);
+    this.finished.set(true);
   }
 
-  playerChoose(value:string) {
-    this.answers.push(value)
-    this.nextStep()
-  }
+  checkResult(answers: string[]): string {
+    const counter = new Map<string, number>();
 
-  async nextStep() {
-    this.questionIndex += 1
-
-    if(this.questionMaxIndex > this.questionIndex){
-      this.questionSelected = this.question[this.questionIndex]
-    } else {
-      const finalAnswer:string = await this.checkResult(this.answers)
-      this.finished = true
-      this.answerSelected = quizz_questions.results[finalAnswer as keyof typeof quizz_questions.results]
+    for (const answer of answers) {
+      counter.set(answer, (counter.get(answer) ?? 0) + 1);
     }
-  }
 
-  async checkResult(answers:string[]) {
-    const result = answers.reduce((previous, current, i, arr) => {
-      if(arr.filter(item => item === previous).length > arr.filter(item => item === current).length) {
-        return previous
-      } else{
-        return current
-      }
-    })
-
-    return result
+    return [...counter.entries()]
+      .sort((a, b) => b[1] - a[1])[0][0];
   }
-  
 }
